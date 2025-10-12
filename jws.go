@@ -132,6 +132,11 @@ func ParseDetached(
 	if payload == nil {
 		return nil, errors.New("go-jose/go-jose: nil payload")
 	}
+	signature = stripWhitespace(signature)
+	if strings.HasPrefix(signature, "{") {
+		return parseSignedJSON(signature, payload, signatureAlgorithms)
+	}
+
 	return parseSignedCompact(stripWhitespace(signature), payload, signatureAlgorithms)
 }
 
@@ -186,13 +191,7 @@ func ParseSignedJSON(
 	input string,
 	signatureAlgorithms []SignatureAlgorithm,
 ) (*JSONWebSignature, error) {
-	var parsed rawJSONWebSignature
-	err := json.Unmarshal([]byte(input), &parsed)
-	if err != nil {
-		return nil, err
-	}
-
-	return parsed.sanitized(signatureAlgorithms)
+	return parseSignedJSON(input, nil, signatureAlgorithms)
 }
 
 func containsSignatureAlgorithm(haystack []SignatureAlgorithm, needle SignatureAlgorithm) bool {
@@ -410,6 +409,34 @@ func parseSignedCompact(
 	return raw.sanitized(signatureAlgorithms)
 }
 
+// parseSignedJSON parses a message in JSON format.
+func parseSignedJSON(
+	input string,
+	payload []byte,
+	signatureAlgorithms []SignatureAlgorithm,
+) (*JSONWebSignature, error) {
+
+	var parsed rawJSONWebSignature
+	err := json.Unmarshal([]byte(input), &parsed)
+	if err != nil {
+		return nil, err
+	}
+
+	if parsed.Payload != nil && payload != nil {
+		return nil, fmt.Errorf("go-jose/go-jose: payload is not detached")
+	}
+
+	if payload != nil {
+		parsed.Payload = newBuffer(payload)
+	}
+
+	if parsed.Payload == nil {
+		parsed.Payload = newBuffer([]byte{})
+	}
+
+	return parsed.sanitized(signatureAlgorithms)
+}
+
 func (obj JSONWebSignature) compactSerialize(detached bool) (string, error) {
 	if len(obj.Signatures) != 1 || obj.Signatures[0].header != nil || obj.Signatures[0].protected == nil {
 		return "", ErrNotSupported
@@ -440,9 +467,11 @@ func (obj JSONWebSignature) DetachedCompactSerialize() (string, error) {
 }
 
 // FullSerialize serializes an object using the full JSON serialization format.
-func (obj JSONWebSignature) FullSerialize() string {
-	raw := rawJSONWebSignature{
-		Payload: newBuffer(obj.payload),
+func (obj JSONWebSignature) fullSerialize(detached bool) string {
+	raw := rawJSONWebSignature{}
+
+	if !detached {
+		raw.Payload = newBuffer(obj.payload)
 	}
 
 	if len(obj.Signatures) == 1 {
@@ -467,4 +496,14 @@ func (obj JSONWebSignature) FullSerialize() string {
 	}
 
 	return string(mustSerializeJSON(raw))
+}
+
+// FullSerialize serializes an object using the full JSON serialization format.
+func (obj JSONWebSignature) FullSerialize() string {
+	return obj.fullSerialize(false)
+}
+
+// DetachedFullSerialize serializes an object using the full JSON serialization format with detached payload.
+func (obj JSONWebSignature) DetachedFullSerialize() string {
+	return obj.fullSerialize(true)
 }

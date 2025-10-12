@@ -143,6 +143,12 @@ func TestFullParseJWS(t *testing.T) {
 			{"protected":"eyJhbGciOiJBQkMifQo","header":{"kid":"XYZ"},"signature":"CUJD"},
 			{"protected":"eyJhbGciOiJBQkMifQo","signature":"CUJD"}
 		  ]}`,
+		`{
+		  "header":{"alg":"XYZ"},
+		  "signatures":[
+			{"protected":"eyJhbGciOiJBQkMifQo","header":{"kid":"XYZ"},"signature":"CUJD"},
+			{"protected":"eyJhbGciOiJBQkMifQo","signature":"CUJD"}
+		  ]}`,
 	}
 
 	for i := range successes {
